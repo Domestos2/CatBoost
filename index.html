@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CatBoost: интерактивные демонстрации</title>
+<style>
+body{margin:0;padding:16px;background:#101828;color:#e6edf7;font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto}
+button{background:#1d2939;color:inherit;border:1px solid #38bdf8;border-radius:8px;padding:8px 14px;margin:0 6px 8px 0;cursor:pointer;font:inherit}
+button:hover,button:focus-visible{background:#6d4bd8}
+section{display:none}section.on{display:block}
+svg{width:100%;height:auto}text{fill:#e6edf7;font-size:14px}
+.note{color:#9fb0c8;font-size:13px}
+</style></head><body><main>
+<nav><a href="#steps"><button>Бустинг</button></a><a href="#tree"><button>Дерево</button></a><a href="#shap"><button>SHAP</button></a><a href="#fit"><button>Переобучение</button></a></nav>
+
+<section id="steps"><h2 id="st"></h2><p id="sd"></p><svg id="sv" viewBox="0 0 700 250"></svg>
+<button onclick="go(s-1)">Предыдущий шаг</button><button onclick="go(s+1)">Следующий шаг</button><button onclick="go(0)">Начать сначала</button>
+<p class="note">Иллюстративные числа, не результат обучения. Шаг обучения 0,5. Настоящий CatBoost начинает с константы (например, среднего) и строит симметричные деревья.</p></section>
+
+<section id="tree"><h2>Сколько стоит автомобиль?</h2><svg id="tv" viewBox="0 0 700 230"></svg><p id="tq"></p><div id="tb"></div>
+<p class="note">Узел задаёт условие разделения, ветвь — ответ на него, лист — итоговый прогноз. Цены условные.</p></section>
+
+<section id="shap"><h2>Что повлияло на прогноз</h2><svg id="wv" viewBox="0 0 700 290"></svg>
+<p>Начинаем со среднего прогноза. Бирюзовые столбцы повышают цену этой машины, розовые понижают. Сумма всех вкладов даёт итог.</p>
+<p class="note">Демонстрационный SHAP waterfall, данные придуманы для объяснения.</p></section>
+
+<section id="fit"><h2>Когда деревьев слишком много</h2><label>Число деревьев: <b id="n"></b><br><input id="r" type="range" min="1" max="100" value="10" style="width:100%"></label>
+<svg id="fv" viewBox="0 0 700 260"></svg><p id="fm"></p><p class="note">Иллюстративные кривые. Голубая — ошибка обучения, фиолетовая — ошибка проверки.</p></section>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+const box=(x,y,w,t,c='#38bdf8')=>`<rect x="${x}" y="${y}" width="${w}" height="44" rx="8" fill="#1d2939" stroke="${c}" stroke-width="2"/><text x="${x+w/2}" y="${y+27}" text-anchor="middle">${t}</text>`;
+const line=(a,b,c,d,col='#667')=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-width="3"/>`;
+
+const S=[
+['Шаг 1. Исходные данные','Автомобиль: 2019 год, 50 000 км, двигатель 2,0 л. Настоящая цена: $20 000.'],
+['Шаг 2. Первое дерево','Дерево 1 даёт начальный прогноз: $15 000.'],
+['Шаг 3. Ошибка','Остаток: 20 000 − 15 000 = $5 000.'],
+['Шаг 4. Исправляем ошибку','Дерево 2 оценивает остаток в $4 000. Берём половину: 15 000 + 2 000 = 17 000. Осталось 3 000.'],
+['Шаг 5. Новые деревья','Дерево 3: 0,5 × 2 800 = +1 400. Дерево 4: 0,5 × 1 600 = +800.'],
+['Шаг 6. Итоговая модель','15 000 + 2 000 + 1 400 + 800 = $19 200. Ошибка сократилась с 5 000 до 800.']];
+let s=0;
+function go(i){s=Math.max(0,Math.min(5,i));$('st').textContent=S[s][0];$('sd').textContent=S[s][1];
+ const count=[0,1,1,2,4,4][s];let h=box(250,5,200,'Цель: $20 000','#a78bfa');
+ ['15 000','+2 000','+1 400','+800'].slice(0,count).forEach((v,k)=>{const x=10+k*175;
+  h+=box(x,90,150,'Дерево '+(k+1))+line(x+75,134,x+35,170)+line(x+75,134,x+115,170)+`<circle cx="${x+35}" cy="175" r="8" fill="#2dd4bf"/><circle cx="${x+115}" cy="175" r="8" fill="#2dd4bf"/><text x="${x+75}" y="205" text-anchor="middle">${v}</text>`;
+  if(k)h+=`<text x="${x-13}" y="117" text-anchor="middle">→</text>`});
+ if(s>1){const e=[0,0,5000,3000,800,800][s];h+=`<rect x="10" y="225" width="${e/10}" height="14" fill="#fb7185"/><text x="${e/10+20}" y="237">ошибка $${e}</text>`}
+ $('sv').innerHTML=h}
+
+const T={q:'Год выпуска 2018 или новее?',y:{q:'Пробег меньше 60 000 км?',y:'$20 000',n:'$16 000'},n:{q:'Двигатель 2,0 л или больше?',y:'$12 000',n:'$8 000'}};
+let p='';
+function tree(){const node=[...p].reduce((o,c)=>o[c],T),on=k=>p.startsWith(k)?'#2dd4bf':'#475467';
+ let h=line(350,49,175,95,on('y'))+line(350,49,525,95,on('n'));
+ h+=box(260,5,180,'Год ≥ 2018?',on(''))+box(85,95,180,'Пробег < 60 тыс.?',on('y'))+box(435,95,180,'Объём ≥ 2,0 л?',on('n'));
+ [['yy',20,'$20 000'],['yn',195,'$16 000'],['ny',370,'$12 000'],['nn',545,'$8 000']].forEach(([k,x,v])=>h+=line(k[0]=='y'?175:525,139,x+65,180,on(k))+box(x,180,130,v,on(k)));
+ $('tv').innerHTML=h;
+ $('tq').textContent=node.q||'Лист достигнут. Прогноз: '+node;
+ $('tb').innerHTML=(node.q?`<button onclick="p+='y';tree()">Да</button><button onclick="p+='n';tree()">Нет</button>`:'')+`<button onclick="p='';tree()">Сначала</button>`}
+
+let sum=15000,w=`<text x="0" y="25">Средний прогноз</text><text x="200" y="25">$15 000</text>`;
+[['Год 2019',3000],['Пробег высокий',-1500],['Двигатель 2,0 л',2000],['Марка',1200],['Было ДТП',-700]].forEach(([n,v],i)=>{
+ const y=45+i*40,X=a=>200+(a-12000)/20;
+ w+=`<text x="0" y="${y+18}">${n}</text><rect x="${X(Math.min(sum,sum+v))}" y="${y}" width="${Math.abs(v)/20}" height="26" fill="${v>0?'#2dd4bf':'#fb7185'}"/><text x="${X(Math.max(sum,sum+v))+8}" y="${y+18}">${v>0?'+':'−'}${Math.abs(v)}</text>`;sum+=v});
+$('wv').innerHTML=w+`<text x="0" y="270">Итоговый прогноз</text><text x="200" y="270">$${sum}</text>`;
+
+const tr=n=>10+80*Math.exp(-n/22), va=n=>tr(n)+5+.006*n*n;
+function fit(){const n=+$('r').value,path=(f,c)=>`<polyline fill="none" stroke="${c}" stroke-width="3" points="${Array.from({length:100},(_,i)=>`${i*7},${250-f(i+1)*2}`)}"/>`;
+ let best=1;for(let i=2;i<=100;i++)if(va(i)<va(best))best=i;
+ $('n').textContent=n;$('fv').innerHTML=path(tr,'#38bdf8')+path(va,'#a78bfa')+line((n-1)*7,0,(n-1)*7,250,'#2dd4bf');
+ $('fm').textContent=n<best-15?'Недообучение: обе ошибки ещё велики.':n>best+15?'Переобучение: на обучении ошибка падает, а на новых данных растёт.':'Хороший баланс: ошибка проверки близка к минимуму.'}
+$('r').oninput=fit;
+
+function show(){const id=['steps','tree','shap','fit'].includes(location.hash.slice(1))?location.hash.slice(1):'steps';
+ document.querySelectorAll('section').forEach(e=>e.classList.toggle('on',e.id==id))}
+onhashchange=show;go(0);tree();fit();show();
+</script></body></html>
